@@ -43,7 +43,7 @@ struct Config {
     std::atomic<int> facing{static_cast<int>(mg1d::Facing::Horizontal)};
     std::atomic<bool> wallSlide{true};
     std::atomic<bool> slideFullSpeed{true};
-    std::atomic<bool> log{true};
+    std::atomic<bool> log{false};
     std::atomic<uint32_t> toggleKey{VK_F7};
     std::atomic<uint32_t> reloadKey{VK_F8};
 } g_cfg;
@@ -247,7 +247,7 @@ std::vector<std::string> LoadConfig() {
         int facing = static_cast<int>(mg1d::Facing::Horizontal);
         bool wallSlide = true;
         bool slideFullSpeed = true;
-        bool log = true;
+        bool log = false;
         uint32_t toggleKey = VK_F7;
         uint32_t reloadKey = VK_F8;
     } c;

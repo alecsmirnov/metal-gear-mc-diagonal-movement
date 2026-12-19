@@ -19,6 +19,8 @@
   are published by the release workflow only.
 
 ## Unreleased
+- Logging is disabled by default (`Log=0`): no log file is created in the game folder unless `Log=1` is set
+  in the INI (for diagnostics).
 - Config diagnostics: malformed lines, unknown keys, invalid values/keys and identical
   `ToggleKey`/`ReloadKey` are reported in the log with the line number; an invalid hotkey value keeps the
   previous/default binding instead of silently disabling the hotkey.

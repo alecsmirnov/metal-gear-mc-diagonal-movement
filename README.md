@@ -49,8 +49,9 @@ kept on reinstall. The installer is not code-signed, so Windows SmartScreen may 
 2. Copy `metal-gear-mc-diagonal-movement.asi` and `metal-gear-mc-diagonal-movement.ini` (optional; defaults are
    used without it) into the game folder, next to `METAL GEAR.exe`.
 3. Start the game as usual (Steam -> Metal Gear / Metal Gear 2).
-4. `metal-gear-mc-diagonal-movement.log` appears in the game folder next to the executable; it shows that the
-   plugin loaded, found the addresses and installed its hooks.
+4. By default no log file is written. To check that the plugin loaded, found the addresses and installed its
+   hooks, set `Log=1` in `metal-gear-mc-diagonal-movement.ini`: `metal-gear-mc-diagonal-movement.log` will
+   appear in the game folder next to the executable.
 
 Compatibility: the plugin does not touch game files and is meant to run together with MGSHDFix and
 `MG12RussianOverlay.asi` (tested with MGSHDFix 5.0.4 and the Russian overlay). Only the `METAL GEAR.exe`
@@ -71,7 +72,7 @@ WallSlide=1          ; 1/0 — 1: slide along the free axis when the diagonal is
 SlideSpeed=Full      ; Full | Projected — wall-slide speed (4 px/tick or 2.83 px/tick)
 ToggleKey=F7         ; runtime on/off hotkey (None disables)
 ReloadKey=F8         ; INI reload hotkey (None disables)
-Log=1                ; 1/0 — write metal-gear-mc-diagonal-movement.log next to the game executable
+Log=0                ; 1/0 — 1: write metal-gear-mc-diagonal-movement.log next to the game executable
 ```
 
 - Diagonals are triggered by combinations of the movement keys (WASD by default): W+A, W+D, S+A, S+D.
@@ -83,7 +84,11 @@ Log=1                ; 1/0 — write metal-gear-mc-diagonal-movement.log next to
 
 ## Diagnostics and logging
 
-`metal-gear-mc-diagonal-movement.log` contains:
+Logging is off by default (`Log=0`), so no log file is created in the game folder. Set `Log=1` in
+`metal-gear-mc-diagonal-movement.ini` (press `ReloadKey` or restart the game) to write
+`metal-gear-mc-diagonal-movement.log` next to the game executable.
+
+The log contains:
 
 - `metal-gear-mc-diagonal-movement.log` starts with version, PID, process name, effective config, signature
   scans, resolved globals, vector table values and hook installation. On startup the previous log is kept as
