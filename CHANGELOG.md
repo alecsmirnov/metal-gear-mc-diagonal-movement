@@ -18,6 +18,17 @@
   `config/`, `src/build.bat` copies it next to the built ASI, and the ASI, zip, installer and `SHA256SUMS.txt`
   are published by the release workflow only.
 
+## Unreleased
+- Config diagnostics: malformed lines, unknown keys, invalid values/keys and identical
+  `ToggleKey`/`ReloadKey` are reported in the log with the line number; an invalid hotkey value keeps the
+  previous/default binding instead of silently disabling the hotkey.
+- The hotkey thread is always started, independent of the initial key bindings.
+- Log rotation: the previous run's log is kept as `metal-gear-mc-diagonal-movement.log.prev` before a new log
+  is opened.
+- CI workflow (`.github/workflows/ci.yml`) on push/pull request: builds the ASI (plugin source compiled with
+  `-Wall -Wextra`), runs the unit tests and the smoke check (target-layout checks are skipped without
+  `mg1.dll`).
+
 ## 0.5.0 — quick-wins package
 - `Facing=LastAxis`: diagonal animation follows the axis of the last real movement (cardinal walk or
   wall slide); a diagonal itself keeps the previous choice. `Horizontal` / `Vertical` stay as fixed modes.

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install MinGW-w64 (MSYS2)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+
+      - name: Build plugin and run unit tests
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd src
+          rm -f Zydis.o safetyhook.o metal_gear_mc_diagonal_movement.o \
+                ../dist/metal-gear-mc-diagonal-movement.asi ../tests/test_core.exe
+          gcc -O2 -I. -c Zydis.c -o Zydis.o
+          g++ -O2 -std=c++23 -I. -c safetyhook.cpp -o safetyhook.o
+          g++ -O2 -std=c++23 -Wall -Wextra -I. -c metal_gear_mc_diagonal_movement.cpp -o metal_gear_mc_diagonal_movement.o
+          mkdir -p ../dist
+          g++ -shared -o ../dist/metal-gear-mc-diagonal-movement.asi metal_gear_mc_diagonal_movement.o safetyhook.o Zydis.o -static -static-libgcc -static-libstdc++ -Wl,-s
+          cp ../config/metal-gear-mc-diagonal-movement.ini ../dist/metal-gear-mc-diagonal-movement.ini
+          cd ../tests
+          g++ -O2 -std=c++23 -Wall -Wextra -I../src test_core.cpp -o test_core.exe
+          ./test_core.exe
+
+      - name: Smoke check
+        shell: pwsh
+        run: |
+          python tests\smoke_check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

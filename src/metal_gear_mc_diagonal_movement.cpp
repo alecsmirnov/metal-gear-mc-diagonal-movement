@@ -157,6 +157,10 @@ void OpenLog() {
     if (!g_logFile && g_cfg.log.load(std::memory_order_relaxed)) {
         char path[MAX_PATH];
         std::snprintf(path, sizeof(path), "%s\\metal-gear-mc-diagonal-movement.log", g_exeDir);
+        // Keep the previous run's log for crash investigation before opening a fresh one.
+        char prev[MAX_PATH + 8];
+        std::snprintf(prev, sizeof(prev), "%s.prev", path);
+        MoveFileExA(path, prev, MOVEFILE_REPLACE_EXISTING);
         g_logFile = std::fopen(path, "w");
     }
     ReleaseSRWLockExclusive(&g_logLock);
@@ -176,27 +180,32 @@ std::string Lower(std::string s) {
     return s;
 }
 
-bool ParseBool(const std::string& value, bool def) {
+bool ParseBool(const std::string& value, bool def, bool* ok = nullptr) {
     const std::string v = Lower(Trim(value));
+    if (ok) *ok = true;
     if (v == "1" || v == "true" || v == "yes" || v == "on") return true;
     if (v == "0" || v == "false" || v == "no" || v == "off") return false;
+    if (ok) *ok = false;
     return def;
 }
 
 // Accepts: F1..F24, single letter/digit, a few named keys, or None/Off/0 to disable.
-uint32_t ParseKey(const std::string& value) {
+uint32_t ParseKey(const std::string& value, bool* ok = nullptr) {
     const std::string v = Lower(Trim(value));
-    if (v.empty() || v == "none" || v == "off" || v == "0" || v == "disabled") return 0;
+    if (ok) *ok = true;
+    if (v == "none" || v == "off" || v == "0" || v == "disabled") return 0;
     if (v.size() >= 2 && v[0] == 'f') {
         char* end = nullptr;
         const long n = std::strtol(v.c_str() + 1, &end, 10);
         if (end && *end == '\0' && n >= 1 && n <= 24) return static_cast<uint32_t>(VK_F1 + (n - 1));
+        if (ok) *ok = false;
         return 0;
     }
     if (v.size() == 1) {
         const unsigned char c = static_cast<unsigned char>(v[0]);
         if (c >= 'a' && c <= 'z') return static_cast<uint32_t>(c - 'a' + 'A');
         if (c >= '0' && c <= '9') return static_cast<uint32_t>(c);
+        if (ok) *ok = false;
         return 0;
     }
     static const struct { const char* name; uint32_t vk; } kNames[] = {
@@ -209,7 +218,19 @@ uint32_t ParseKey(const std::string& value) {
     for (const auto& n : kNames) {
         if (v == n.name) return n.vk;
     }
+    if (ok) *ok = false;
     return 0;
+}
+
+void AddConfigWarning(std::vector<std::string>& warnings, int line, const char* fmt, ...) {
+    char detail[384];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(detail, sizeof(detail), fmt, ap);
+    va_end(ap);
+    char full[512];
+    std::snprintf(full, sizeof(full), "warning: line %d: %s", line, detail);
+    warnings.push_back(full);
 }
 
 const char* FacingName(int f) {
@@ -220,7 +241,7 @@ const char* FacingName(int f) {
     }
 }
 
-void LoadConfig() {
+std::vector<std::string> LoadConfig() {
     struct Parsed {
         bool enabled = true;
         int facing = static_cast<int>(mg1d::Facing::Horizontal);
@@ -230,39 +251,84 @@ void LoadConfig() {
         uint32_t toggleKey = VK_F7;
         uint32_t reloadKey = VK_F8;
     } c;
+    std::vector<std::string> warnings;
 
     char path[MAX_PATH];
     std::snprintf(path, sizeof(path), "%s\\metal-gear-mc-diagonal-movement.ini", g_exeDir);
     FILE* f = std::fopen(path, "r");
     if (f) {
         char line[512];
+        int lineNo = 0;
         while (std::fgets(line, sizeof(line), f)) {
+            ++lineNo;
             std::string s = Trim(line);
             if (s.empty() || s[0] == ';' || s[0] == '#' || s[0] == '[') continue;
             const size_t eq = s.find('=');
-            if (eq == std::string::npos) continue;
+            if (eq == std::string::npos) {
+                AddConfigWarning(warnings, lineNo, "expected Key=Value (ignored)");
+                continue;
+            }
             const std::string k = Trim(s.substr(0, eq));
+            if (k.empty()) {
+                AddConfigWarning(warnings, lineNo, "empty key name (ignored)");
+                continue;
+            }
             std::string v = Trim(s.substr(eq + 1));
             const size_t cut = v.find_first_of(";#");
             if (cut != std::string::npos) v = Trim(v.substr(0, cut));
             const std::string lv = Lower(v);
 
-            if (_stricmp(k.c_str(), "Enabled") == 0) c.enabled = ParseBool(v, c.enabled);
+            if (_stricmp(k.c_str(), "Enabled") == 0) {
+                bool ok = false;
+                const bool val = ParseBool(v, c.enabled, &ok);
+                if (ok) c.enabled = val;
+                else AddConfigWarning(warnings, lineNo, "invalid value '%s' for 'Enabled' (ignored)", v.c_str());
+            }
             else if (_stricmp(k.c_str(), "Facing") == 0) {
                 if (lv == "vertical") c.facing = static_cast<int>(mg1d::Facing::Vertical);
                 else if (lv == "lastaxis" || lv == "last-axis" || lv == "last") c.facing = static_cast<int>(mg1d::Facing::LastAxis);
                 else if (lv == "horizontal") c.facing = static_cast<int>(mg1d::Facing::Horizontal);
+                else AddConfigWarning(warnings, lineNo, "invalid value '%s' for 'Facing' (ignored)", v.c_str());
             }
-            else if (_stricmp(k.c_str(), "WallSlide") == 0) c.wallSlide = ParseBool(v, c.wallSlide);
+            else if (_stricmp(k.c_str(), "WallSlide") == 0) {
+                bool ok = false;
+                const bool val = ParseBool(v, c.wallSlide, &ok);
+                if (ok) c.wallSlide = val;
+                else AddConfigWarning(warnings, lineNo, "invalid value '%s' for 'WallSlide' (ignored)", v.c_str());
+            }
             else if (_stricmp(k.c_str(), "SlideSpeed") == 0) {
                 if (lv == "projected") c.slideFullSpeed = false;
                 else if (lv == "full") c.slideFullSpeed = true;
+                else AddConfigWarning(warnings, lineNo, "invalid value '%s' for 'SlideSpeed' (ignored)", v.c_str());
             }
-            else if (_stricmp(k.c_str(), "ToggleKey") == 0) c.toggleKey = ParseKey(v);
-            else if (_stricmp(k.c_str(), "ReloadKey") == 0) c.reloadKey = ParseKey(v);
-            else if (_stricmp(k.c_str(), "Log") == 0) c.log = ParseBool(v, c.log);
+            else if (_stricmp(k.c_str(), "ToggleKey") == 0) {
+                bool ok = false;
+                const uint32_t vk = ParseKey(v, &ok);
+                if (ok) c.toggleKey = vk;
+                else AddConfigWarning(warnings, lineNo, "invalid key '%s' for 'ToggleKey' (ignored)", v.c_str());
+            }
+            else if (_stricmp(k.c_str(), "ReloadKey") == 0) {
+                bool ok = false;
+                const uint32_t vk = ParseKey(v, &ok);
+                if (ok) c.reloadKey = vk;
+                else AddConfigWarning(warnings, lineNo, "invalid key '%s' for 'ReloadKey' (ignored)", v.c_str());
+            }
+            else if (_stricmp(k.c_str(), "Log") == 0) {
+                bool ok = false;
+                const bool val = ParseBool(v, c.log, &ok);
+                if (ok) c.log = val;
+                else AddConfigWarning(warnings, lineNo, "invalid value '%s' for 'Log' (ignored)", v.c_str());
+            }
+            else {
+                AddConfigWarning(warnings, lineNo, "unknown key '%s' (ignored)", k.c_str());
+            }
         }
         std::fclose(f);
+    }
+    if (c.toggleKey != 0 && c.toggleKey == c.reloadKey) {
+        char msg[128];
+        std::snprintf(msg, sizeof(msg), "warning: ToggleKey and ReloadKey are both 0x%X (same key)", c.toggleKey);
+        warnings.emplace_back(msg);
     }
 
     g_cfg.enabled.store(c.enabled);
@@ -272,6 +338,7 @@ void LoadConfig() {
     g_cfg.log.store(c.log);
     g_cfg.toggleKey.store(c.toggleKey);
     g_cfg.reloadKey.store(c.reloadKey);
+    return warnings;
 }
 
 void LogConfig(const char* prefix) {
@@ -280,6 +347,10 @@ void LogConfig(const char* prefix) {
         FacingName(g_cfg.facing.load()), g_cfg.wallSlide.load() ? 1 : 0,
         g_cfg.slideFullSpeed.load() ? "Full" : "Projected",
         g_cfg.toggleKey.load(), g_cfg.reloadKey.load());
+}
+
+void LogConfigWarnings(const char* prefix, const std::vector<std::string>& warnings) {
+    for (const auto& w : warnings) Log("%s: %s", prefix, w.c_str());
 }
 
 // ---------------------------------------------------------------- pattern scanning
@@ -680,9 +751,10 @@ DWORD WINAPI HotkeyThread(LPVOID) {
             LogStats("stats");
         }
         if (HotkeyDown(g_cfg.reloadKey.load(std::memory_order_relaxed), active, prevReload)) {
-            LoadConfig();
+            const std::vector<std::string> warnings = LoadConfig();
             OpenLog();
             LogConfig("config reloaded");
+            LogConfigWarnings("config reloaded", warnings);
             LogStats("stats");
         }
     }
@@ -781,10 +853,11 @@ bool ResolveAddresses() {
 }
 
 DWORD WINAPI InitThread(LPVOID) {
-    LoadConfig();
+    const std::vector<std::string> warnings = LoadConfig();
     OpenLog();
     Log("metal-gear-mc-diagonal-movement %s init pid=%lu exe=%s", kModVersion, GetCurrentProcessId(), g_exeName);
     LogConfig("config");
+    LogConfigWarnings("config", warnings);
 
     HMODULE mod = nullptr;
     for (int i = 0; i < 600 && !mod; ++i) {
@@ -830,11 +903,11 @@ DWORD WINAPI InitThread(LPVOID) {
     }
     Log("hooks installed");
 
-    if (g_cfg.toggleKey.load() != 0 || g_cfg.reloadKey.load() != 0) {
-        HANDLE hk = CreateThread(nullptr, 0, &HotkeyThread, nullptr, 0, nullptr);
-        if (hk) CloseHandle(hk);
-        else Log("failed to create hotkey thread (error %lu); hotkeys disabled", GetLastError());
-    }
+    // Start the hotkey thread regardless of the initial key bindings, so the thread's lifetime does
+    // not depend on the config loaded at startup.
+    HANDLE hk = CreateThread(nullptr, 0, &HotkeyThread, nullptr, 0, nullptr);
+    if (hk) CloseHandle(hk);
+    else Log("failed to create hotkey thread (error %lu); hotkeys disabled", GetLastError());
     return 0;
 }
 

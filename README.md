@@ -85,8 +85,12 @@ Log=1                ; 1/0 — write metal-gear-mc-diagonal-movement.log next to
 
 `metal-gear-mc-diagonal-movement.log` contains:
 
-- a first line with version, PID and process name, followed by the effective config, signature scans, resolved
-  globals, vector table values and hook installation;
+- `metal-gear-mc-diagonal-movement.log` starts with version, PID, process name, effective config, signature
+  scans, resolved globals, vector table values and hook installation. On startup the previous log is kept as
+  `metal-gear-mc-diagonal-movement.log.prev` before a fresh log is opened;
+- `config: warning: ...` / `config reloaded: warning: ...` — malformed lines, unknown keys, invalid values or
+  keys, and identical `ToggleKey`/`ReloadKey` (line number included; the invalid entry is ignored and
+  `config:` still prints the effective values);
 - `dir-mask: 0x....` for every change of the direction bit mask (up to 400);
 - `move: ...` — event-based movement log: one line per change of mode (`diag` / `x-only` / `y-only`), direction
   mask, animation or speed (up to 200 lines);
@@ -150,13 +154,16 @@ INI from `dist\` into the game folder as described under Manual (zip).
   check. Both arguments are optional; the game folder defaults to `MG_DIR` or the standard Steam location. If
   `mg1.dll` is not found (for example in CI), the target-layout checks are skipped; without a local build the
   package checks are skipped as well.
+- `.github/workflows/ci.yml` runs the build (plugin source with `-Wall -Wextra`), unit tests and smoke check on
+  every push and pull request (without `mg1.dll`, so target-layout checks are skipped there).
 
 ## Releases
 
 Every `v*` tag (or a manual run of the `Release` workflow) builds the plugin on a Windows runner, runs the unit
 tests, packages the zip, compiles the Inno Setup installer (`installer/setup.iss`) and attaches the ASI, INI, zip,
 installer and `SHA256SUMS.txt` to the GitHub Release. The version is taken from the tag and passed to the build
-as `MOD_VERSION`.
+as `MOD_VERSION`. To verify a download, compare the asset hash with `SHA256SUMS.txt` (`sha256sum -c
+SHA256SUMS.txt` or PowerShell `Get-FileHash <file> -Algorithm SHA256`).
 
 ## How it works
 
@@ -184,6 +191,7 @@ In short:
 - `src/` — plugin source, core header, vendored SafetyHook (Boost 1.0) and amalgamated Zydis (MIT), `build.bat`
 - `tests/` — host unit tests, static smoke test, runner
 - `installer/` — Inno Setup script (`setup.iss`) for the Windows installer
+- `.github/workflows/ci.yml` — GitHub Actions CI (push/PR → build, unit tests, smoke check)
 - `.github/workflows/release.yml` — GitHub Actions release pipeline (tag → build → tests → zip + installer → release)
 - `dist/` — generated build output, not tracked: `src\build.bat` writes the ASI there and copies the default
   INI; the release workflow assembles the zip, installer and `SHA256SUMS.txt` there
