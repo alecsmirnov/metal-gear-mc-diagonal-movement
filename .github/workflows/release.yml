@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without the leading v (e.g. 0.5.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Determine version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $version = "${{ inputs.version }}".Trim().TrimStart('v')
+          } else {
+            $version = "${{ github.ref_name }}".TrimStart('v')
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+            throw "Invalid version: $version"
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MOD_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Building version $version"
+
+      - name: Install MinGW-w64 (MSYS2)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+
+      - name: Build plugin and run unit tests
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd src
+          rm -f Zydis.o safetyhook.o metal_gear_mc_diagonal_movement.o \
+                ../dist/metal-gear-mc-diagonal-movement.asi ../tests/test_core.exe
+          gcc -O2 -I. -c Zydis.c -o Zydis.o
+          g++ -O2 -std=c++23 -I. -c safetyhook.cpp -o safetyhook.o
+          g++ -O2 -std=c++23 -I. -DMOD_VERSION="\"${VERSION}\"" -c metal_gear_mc_diagonal_movement.cpp -o metal_gear_mc_diagonal_movement.o
+          mkdir -p ../dist
+          g++ -shared -o ../dist/metal-gear-mc-diagonal-movement.asi metal_gear_mc_diagonal_movement.o safetyhook.o Zydis.o -static -static-libgcc -static-libstdc++ -Wl,-s
+          cd ../tests
+          g++ -O2 -std=c++23 -Wall -Wextra -I../src test_core.cpp -o test_core.exe
+          ./test_core.exe
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $v = $env:VERSION
+          $stage = Join-Path $env:RUNNER_TEMP "pkg"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "dist\metal-gear-mc-diagonal-movement.asi", "dist\metal-gear-mc-diagonal-movement.ini", `
+                    "README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES.md", "LICENSE" $stage -Force
+          $zip = "dist\metal-gear-mc-diagonal-movement-$v.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$env:VERSION" "installer\setup.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Checksums and smoke test
+        shell: pwsh
+        env:
+          REQUIRE_ZIP: "1"
+          REQUIRE_INSTALLER: "1"
+        run: |
+          $v = $env:VERSION
+          $zip = "dist\metal-gear-mc-diagonal-movement-$v.zip"
+          $setup = "dist\metal-gear-mc-diagonal-movement-$v-setup.exe"
+          $asi = "dist\metal-gear-mc-diagonal-movement.asi"
+          $ini = "dist\metal-gear-mc-diagonal-movement.ini"
+          foreach ($f in $asi, $ini, $zip, $setup) {
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing release artifact: $f" }
+          }
+          $lines = @($asi, $ini, $zip, $setup) | ForEach-Object {
+            $leaf = [System.IO.Path]::GetFileName($_)
+            "$((Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLower())  $leaf"
+          }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'dist\SHA256SUMS.txt'),
+            (($lines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
+          python tests\smoke_check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: v${{ env.VERSION }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/metal-gear-mc-diagonal-movement.asi
+            dist/metal-gear-mc-diagonal-movement.ini
+            dist/metal-gear-mc-diagonal-movement-${{ env.VERSION }}.zip
+            dist/metal-gear-mc-diagonal-movement-${{ env.VERSION }}-setup.exe
+            dist/SHA256SUMS.txt
