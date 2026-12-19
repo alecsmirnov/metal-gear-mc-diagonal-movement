@@ -1,5 +1,5 @@
 ; Inno Setup script for metal-gear-mc-diagonal-movement.
-; Build (from the repository root):
+; Build (from the repository root, after src\build.bat has populated dist\):
 ;   ISCC.exe /DMyAppVersion=0.5.0 installer\setup.iss
 ; The installer looks for the Steam library folder that contains
 ; "MG and MG2" (app 2131680) and copies the plugin and the default INI into it.

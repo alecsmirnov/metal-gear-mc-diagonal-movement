@@ -12,10 +12,11 @@
   on reinstall), registers an uninstaller; requests administrator rights (with a per-user override dialog).
 - `tests/smoke_check.py`: validates `SHA256SUMS.txt` (format, listed files, hashes), the zip's ASI and INI
   hashes, and the installer; `REQUIRE_ZIP=1` / `REQUIRE_INSTALLER=1` turn missing release artifacts into
-  failures; skips target-layout checks when `mg1.dll` is absent.
+  failures; skips target-layout checks when `mg1.dll` is absent and package checks when the ASI is not built.
 - Version string can be overridden at build time (`-DMOD_VERSION=...`).
-- The release zip is no longer committed: it is built by the release workflow for each tag (local `dist/`
-  keeps only the plugin, the default INI and their checksums).
+- Built artifacts are no longer tracked in git: `dist/` is generated and ignored, the default INI moved to
+  `config/`, `src/build.bat` copies it next to the built ASI, and the ASI, zip, installer and `SHA256SUMS.txt`
+  are published by the release workflow only.
 
 ## 0.5.0 — quick-wins package
 - `Facing=LastAxis`: diagonal animation follows the axis of the last real movement (cardinal walk or

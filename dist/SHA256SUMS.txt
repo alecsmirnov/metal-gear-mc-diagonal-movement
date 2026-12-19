@@ -1,2 +1,0 @@
-2551c3675b96edbeb471bb0a6bd19399995b81c04c01c96a2a3a2122cc3fe60d  metal-gear-mc-diagonal-movement.asi
-aeaca53549c1537b17f6e2faa9ae408fbdc1cff2df45076a52bd3a90a7d44e31  metal-gear-mc-diagonal-movement.ini

@@ -45,8 +45,7 @@ kept on reinstall. The installer is not code-signed, so Windows SmartScreen may 
 
 ### Manual (zip)
 
-1. Download `metal-gear-mc-diagonal-movement-<version>.zip` from the latest GitHub Release and unpack it, or
-   take the same files from `dist/` in this repository.
+1. Download `metal-gear-mc-diagonal-movement-<version>.zip` from the latest GitHub Release and unpack it.
 2. Copy `metal-gear-mc-diagonal-movement.asi` and `metal-gear-mc-diagonal-movement.ini` (optional; defaults are
    used without it) into the game folder, next to `METAL GEAR.exe`.
 3. Start the game as usual (Steam -> Metal Gear / Metal Gear 2).
@@ -126,13 +125,17 @@ Requires a 64-bit GCC (MinGW-w64, e.g. w64devkit) with C++23 support:
 
 ```bat
 cd src
+if not exist ..\dist mkdir ..\dist
 gcc -O2 -I. -c Zydis.c -o Zydis.o
 g++ -O2 -std=c++23 -I. -c safetyhook.cpp -o safetyhook.o
 g++ -O2 -std=c++23 -I. -c metal_gear_mc_diagonal_movement.cpp -o metal-gear-mc-diagonal-movement.o
 g++ -shared -o ..\dist\metal-gear-mc-diagonal-movement.asi metal-gear-mc-diagonal-movement.o safetyhook.o Zydis.o -static -static-libgcc -static-libstdc++ -Wl,-s
+copy ..\config\metal-gear-mc-diagonal-movement.ini ..\dist\metal-gear-mc-diagonal-movement.ini
 ```
 
-or simply run `src\build.bat`. The movement decision logic lives in `src/metal_gear_mc_diagonal_movement_core.h`.
+or simply run `src\build.bat` (creates `dist\`, builds the ASI and copies the default INI from `config\` next to
+it). The movement decision logic lives in `src/metal_gear_mc_diagonal_movement_core.h`. Copy the built ASI and
+INI from `dist\` into the game folder as described under Manual (zip).
 
 ## Tests
 
@@ -140,12 +143,13 @@ or simply run `src\build.bat`. The movement decision logic lives in `src/metal_g
   corners, `SlideSpeed=Projected`, animation slots): 161 checks.
 - `tests/smoke_check.py` — static smoke test of the target `mg1.dll` (timestamp/size, 8 signatures and their
   RVAs, cos/sin tables, label bytes) and of the package (ASI export `InitializeASI`, `SHA256SUMS.txt`,
-  zip contents/hashes, installer). Missing `mg1.dll`, zip or installer checks are reported as `SKIP` unless
-  `REQUIRE_ZIP=1` / `REQUIRE_INSTALLER=1` are set (the release workflow sets both).
+  zip contents/hashes, installer). Checks whose input is missing (unbuilt `dist/`, `mg1.dll`, `SHA256SUMS.txt`,
+  zip, installer) are reported as `SKIP` unless `REQUIRE_ZIP=1` / `REQUIRE_INSTALLER=1` are set (the release
+  workflow sets both). Run `src\build.bat` first to let the package checks run locally.
 - `tests/run_tests.bat [path-to-w64devkit-bin] [game_dir]` — compiles and runs the unit tests and the smoke
   check. Both arguments are optional; the game folder defaults to `MG_DIR` or the standard Steam location. If
-  `mg1.dll` is not found (for example in CI), the target-layout checks are skipped and only the package is
-  verified.
+  `mg1.dll` is not found (for example in CI), the target-layout checks are skipped; without a local build the
+  package checks are skipped as well.
 
 ## Releases
 
@@ -176,12 +180,13 @@ In short:
 
 ## Repository layout
 
+- `config/` — default `metal-gear-mc-diagonal-movement.ini` (copied next to the built ASI and shipped in the zip)
 - `src/` — plugin source, core header, vendored SafetyHook (Boost 1.0) and amalgamated Zydis (MIT), `build.bat`
 - `tests/` — host unit tests, static smoke test, runner
 - `installer/` — Inno Setup script (`setup.iss`) for the Windows installer
 - `.github/workflows/release.yml` — GitHub Actions release pipeline (tag → build → tests → zip + installer → release)
-- `dist/` — built `metal-gear-mc-diagonal-movement.asi`, default `metal-gear-mc-diagonal-movement.ini` and
-  `SHA256SUMS.txt` for them; the release zip and installer are built by CI
+- `dist/` — generated build output, not tracked: `src\build.bat` writes the ASI there and copies the default
+  INI; the release workflow assembles the zip, installer and `SHA256SUMS.txt` there
 - `README.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`, `LICENSE`
 
 ## License

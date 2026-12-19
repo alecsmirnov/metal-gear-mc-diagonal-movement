@@ -10,5 +10,6 @@ g++ -O2 -std=c++23 -I. -c safetyhook.cpp -o safetyhook.o || exit /b 1
 g++ -O2 -std=c++23 -I. -c metal_gear_mc_diagonal_movement.cpp -o metal_gear_mc_diagonal_movement.o || exit /b 1
 if not exist "..\dist" mkdir "..\dist"
 g++ -shared -o "..\dist\metal-gear-mc-diagonal-movement.asi" metal_gear_mc_diagonal_movement.o safetyhook.o Zydis.o -static -static-libgcc -static-libstdc++ -Wl,-s || exit /b 1
-echo Built ..\dist\metal-gear-mc-diagonal-movement.asi
+copy /Y "..\config\metal-gear-mc-diagonal-movement.ini" "..\dist\metal-gear-mc-diagonal-movement.ini" >nul || exit /b 1
+echo Built ..\dist\metal-gear-mc-diagonal-movement.asi (default INI copied to ..\dist\)
 endlocal

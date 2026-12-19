@@ -55,6 +55,7 @@ jobs:
           g++ -O2 -std=c++23 -I. -DMOD_VERSION="\"${VERSION}\"" -c metal_gear_mc_diagonal_movement.cpp -o metal_gear_mc_diagonal_movement.o
           mkdir -p ../dist
           g++ -shared -o ../dist/metal-gear-mc-diagonal-movement.asi metal_gear_mc_diagonal_movement.o safetyhook.o Zydis.o -static -static-libgcc -static-libstdc++ -Wl,-s
+          cp ../config/metal-gear-mc-diagonal-movement.ini ../dist/metal-gear-mc-diagonal-movement.ini
           cd ../tests
           g++ -O2 -std=c++23 -Wall -Wextra -I../src test_core.cpp -o test_core.exe
           ./test_core.exe

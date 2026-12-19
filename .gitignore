@@ -6,4 +6,6 @@ __pycache__/
 
 # local logs
 *.log
-dist/*.zip
+
+# generated build and release artifacts (ASI, INI copy, zip, installer, checksums)
+dist/
